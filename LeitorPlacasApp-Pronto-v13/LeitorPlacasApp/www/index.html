@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" href="manifest.json">
+    <title>Leitor ALPR Pro - Gemini 3.5</title>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+            --primary: #3b82f6;
+            --success: #10b981;
+            --danger: #ef4444;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body { background: var(--bg); color: var(--text); padding-bottom: 80px; }
+        header {
+            background: var(--card);
+            padding: 14px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #334155;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        header h1 { font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
+        .badge { background: var(--primary); font-size: 0.75rem; padding: 3px 8px; border-radius: 12px; }
+        .tabs { display: flex; background: var(--card); border-bottom: 1px solid #334155; overflow-x: auto; }
+        .tab { flex: 1; padding: 11px 6px; text-align: center; background: none; border: none; color: var(--muted); font-weight: 600; font-size: 0.85rem; cursor: pointer; white-space: nowrap; }
+        .tab.active { color: var(--primary); border-bottom: 3px solid var(--primary); }
+        .section { display: none; padding: 14px; }
+        .section.active { display: block; }
+        .camera-box {
+            position: relative;
+            width: 100%;
+            border-radius: 12px;
+            overflow: hidden;
+            background: #000;
+            aspect-ratio: 4/3;
+            border: 2px solid #334155;
+        }
+        video { width: 100%; height: 100%; object-fit: cover; transition: transform 0.15s ease-out; }
+        .status-pill {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            font-size: 0.72rem;
+            color: #fff;
+            background: rgba(15, 23, 42, 0.88);
+            border: 1px solid #334155;
+            padding: 4px 8px;
+            border-radius: 6px;
+            pointer-events: none;
+        }
+        .engine-pill {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            font-size: 0.7rem;
+            color: #38bdf8;
+            background: rgba(15, 23, 42, 0.88);
+            border: 1px solid rgba(56, 189, 248, 0.5);
+            padding: 4px 8px;
+            border-radius: 6px;
+            pointer-events: none;
+        }
+        .controls-bar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: var(--card);
+            padding: 9px 12px;
+            border-radius: 8px;
+            margin-top: 10px;
+            font-size: 0.82rem;
+        }
+        .controls-bar input[type="range"] { flex: 1; }
+        #alert-box {
+            margin-top: 10px;
+            padding: 14px;
+            border-radius: 10px;
+            text-align: center;
+            font-weight: bold;
+            background: var(--card);
+            border: 1px solid #334155;
+            transition: all 0.2s;
+            word-break: break-word;
+        }
+        #alert-box.match {
+            background: var(--danger);
+            border-color: #fca5a5;
+            animation: pulse 0.8s infinite;
+        }
+        #alert-box.read {
+            border-color: var(--success);
+            color: var(--success);
+        }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.02); } 100% { transform: scale(1); } }
+        .btn {
+            width: 100%;
+            padding: 13px;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.98rem;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 10px;
+            color: #fff;
+        }
+        .btn-primary { background: var(--primary); }
+        .btn-danger { background: var(--danger); }
+        .btn-success { background: var(--success); }
+        .btn-secondary { background: #334155; font-size: 0.88rem; padding: 10px; }
+        .card { background: var(--card); padding: 14px; border-radius: 10px; margin-bottom: 14px; }
+        .card h3 { font-size: 0.95rem; margin-bottom: 8px; color: #e2e8f0; }
+        textarea, select, input[type="text"] {
+            width: 100%;
+            background: var(--bg);
+            border: 1px solid #334155;
+            color: #fff;
+            padding: 10px;
+            border-radius: 6px;
+            font-size: 0.92rem;
+            margin-top: 6px;
+        }
+        input[type="file"] { margin-top: 8px; color: var(--muted); font-size: 0.85rem; width: 100%; }
+        .feed-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 14px;
+            margin-bottom: 8px;
+            font-size: 0.88rem;
+            color: #cbd5e1;
+        }
+        .plate-card {
+            background: var(--card);
+            padding: 10px 12px;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-left: 4px solid var(--primary);
+        }
+        .plate-card.is-alert {
+            border-left-color: var(--danger);
+            background: rgba(239, 68, 68, 0.15);
+        }
+        .plate-num { font-size: 1.15rem; font-weight: 800; letter-spacing: 1.5px; }
+        .vehicle-desc { font-size: 0.82rem; color: #38bdf8; font-weight: 600; margin-top: 2px; }
+        .plate-meta { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
+        .plate-note { font-size: 0.8rem; color: #fde047; margin-top: 2px; }
+        .tag-alert { background: var(--danger); color: #fff; font-size: 0.7rem; padding: 2px 6px; border-radius: 4px; font-weight: bold; }
+        .tag-ok { background: #1e3a8a; color: #93c5fd; font-size: 0.7rem; padding: 2px 6px; border-radius: 4px; }
+        .debug-bar {
+            margin-top: 10px;
+            font-size: 0.76rem;
+            color: var(--muted);
+            background: #0b1120;
+            padding: 8px 10px;
+            border-radius: 6px;
+            border: 1px solid #1e293b;
+            word-break: break-word;
+        }
+        canvas { display: none; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>Leitor ALPR Pro</h1>
+    <span class="badge" id="db-count">0 placas na base</span>
+</header>
+
+<div class="tabs">
+    <button class="tab active" onclick="switchTab(event, 'scanner')">Câmera</button>
+    <button class="tab" onclick="switchTab(event, 'database')">Base Excel/TXT</button>
+    <button class="tab" onclick="switchTab(event, 'history')">Alertas (<span id="alert-count">0</span>)</button>
+    <button class="tab" onclick="switchTab(event, 'settings')">API Gemini 3.5</button>
+</div>
+
+<div id="tab-scanner" class="section active">
+    <div class="camera-box">
+        <video id="video" autoplay playsinline muted></video>
+        <div class="status-pill" id="live-indicator">Parado</div>
+        <div class="engine-pill" id="engine-badge">Motor Local</div>
+    </div>
+
+    <div class="controls-bar">
+        <span>Zoom: <strong id="zoom-label">1.0x</strong></span>
+        <input type="range" id="zoom-slider" min="1" max="3" step="0.2" value="1" oninput="updateZoom(this.value)">
+    </div>
+
+    <select id="camera-select" style="display:none;" onchange="switchSelectedCamera()"></select>
+
+    <div id="alert-box">Aguardando início da câmera...</div>
+
+    <button id="btn-toggle" class="btn btn-primary" onclick="toggleCamera()">Iniciar Câmera e Detecção</button>
+
+    <button class="btn btn-secondary" onclick="document.getElementById('test-photo-input').click()">Testar Detecção com Foto da Galeria</button>
+    <input type="file" id="test-photo-input" accept="image/*" style="display:none;" onchange="testWithPhoto(event)">
+
+    <div class="feed-header">
+        <strong>Veículos e Placas Detectadas (<span id="all-detected-count">0</span>)</strong>
+        <button onclick="clearDetectedFeed()" style="background:none; border:none; color:var(--muted); font-size:0.78rem;">Limpar lista</button>
+    </div>
+    <div id="detected-feed">
+        <p style="color: var(--muted); font-size: 0.85rem;">Nenhum veículo ou placa detectada ainda. Aponte a câmera para a rua/pátio ou teste com uma foto.</p>
+    </div>
+
+    <div class="debug-bar" id="debug-text">Status: Pronto para iniciar.</div>
+</div>
+
+<div id="tab-database" class="section">
+    <div class="card">
+        <h3>1. Importar Planilha Excel (.XLSX, .XLS) ou .CSV / .TXT</h3>
+        <p style="font-size: 0.8rem; color: var(--muted);">Selecione sua planilha do Excel ou arquivo de texto. O sistema lê todas as abas e colunas automaticamente (a placa pode estar em qualquer coluna e os demais dados da linha viram observação).</p>
+        <input type="file" id="file-input" accept=".xlsx,.xls,.ods,.csv,.txt" onchange="importFile(event)">
+    </div>
+    <div class="card">
+        <h3>2. Adicionar ou Editar em Lote</h3>
+        <p style="font-size: 0.8rem; color: var(--muted); margin-bottom: 8px;">Cole as placas abaixo (uma por linha). O sistema cruza automaticamente formato Comum e Mercosul:</p>
+        <textarea id="plates-textarea" rows="8" placeholder="Ex:&#10;ABC1234&#10;BRA2E19;Cliente VIP&#10;XYZ9876;Bloqueado"></textarea>
+        <button class="btn btn-success" onclick="saveManualPlates()">Salvar Base no Celular</button>
+    </div>
+</div>
+
+<div id="tab-history" class="section">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h3>Alertas da Base Localizados</h3>
+        <button onclick="clearHistory()" style="background:none; border:none; color:var(--danger); font-size:0.85rem;">Limpar</button>
+    </div>
+    <div id="history-list">
+        <p style="color: var(--muted); font-size: 0.9rem;">Nenhum alerta disparado ainda.</p>
+    </div>
+</div>
+
+<div id="tab-settings" class="section">
+    <div class="card">
+        <h3>Chave da API Google Gemini 3.5</h3>
+        <p style="font-size: 0.82rem; color: var(--muted); line-height: 1.4;">
+            Cole abaixo sua chave da <strong>API Gemini</strong> (<code>AIza...</code>) gerada no Google AI Studio. O sistema prioriza o <strong>Gemini 3.5 Flash</strong> (com ajuste automático caso a conta utilize Gemini 2.5/2.0 Flash) para detectar automaticamente <strong>carros, motos, caminhões, cor, modelo e todas as placas visíveis</strong>.<br><br>
+            Se deixar em branco, o aplicativo usa o leitor local offline.
+        </p>
+        <input type="text" id="api-token-input" placeholder="Cole sua chave AIza... da API Gemini aqui">
+        <button class="btn btn-primary" onclick="saveAndTestApiToken()">Salvar e Testar Chave Gemini 3.5</button>
+        <div id="api-test-status" style="margin-top:10px; font-size:0.82rem; color:#94a3b8;"></div>
+    </div>
+</div>
+
+<canvas id="canvas"></canvas>
+
+<script>
+    let platesMap = new Map();
+    let isScanning = false;
+    let stream = null;
+    let worker = null;
+    let historyLogs = [];
+    let allDetectedLogs = [];
+    let lastAlertTime = {};
+    let lastFeedTime = {};
+    let frameCounter = 0;
+    let zoomLevel = 1.0;
+    let apiToken = '';
+    let activeGeminiModel = 'gemini-3.5-flash';
+
+    window.onload = () => {
+        const saved = localStorage.getItem('alpr_plates_db_v2');
+        if (saved) {
+            try {
+                const entries = JSON.parse(saved);
+                platesMap = new Map(entries);
+                renderTextareaFromMap();
+            } catch (e) {}
+        }
+        apiToken = localStorage.getItem('alpr_gemini_key') || '';
+        activeGeminiModel = localStorage.getItem('alpr_gemini_model') || 'gemini-3.5-flash';
+        document.getElementById('api-token-input').value = apiToken;
+        updateEngineBadge();
+        updateBadge();
+    };
+
+    async function discoverBestGeminiModel(key) {
+        const listUrl = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`;
+        const resp = await fetch(listUrl);
+        if (!resp.ok) {
+            const errTxt = await resp.text();
+            throw new Error(`Chave inválida ou bloqueada (HTTP ${resp.status}): ${errTxt.substring(0, 120)}`);
+        }
+        const data = await resp.json();
+        const models = (data.models || [])
+            .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+            .map(m => m.name.replace('models/', ''));
+
+        const preferredOrder = [
+            'gemini-3.5-flash',
+            'gemini-3.5-pro',
+            'gemini-3-flash-preview',
+            'gemini-2.5-flash',
+            'gemini-2.5-flash-lite',
+            'gemini-2.0-flash',
+            'gemini-1.5-flash'
+        ];
+
+        for (const pref of preferredOrder) {
+            if (models.includes(pref)) return pref;
+        }
+        const anyFlash = models.find(m => m.includes('flash'));
+        if (anyFlash) return anyFlash;
+        if (models.length > 0) return models[0];
+        throw new Error('Nenhum modelo compatível encontrado para esta chave.');
+    }
+
+    async function saveAndTestApiToken() {
+        const statusEl = document.getElementById('api-test-status');
+        apiToken = document.getElementById('api-token-input').value.trim();
+        localStorage.setItem('alpr_gemini_key', apiToken);
+
+        if (!apiToken) {
+            activeGeminiModel = '';
+            localStorage.removeItem('alpr_gemini_model');
+            updateEngineBadge();
+            statusEl.style.color = '#94a3b8';
+            statusEl.innerText = 'Chave removida. Modo local offline ativado.';
+            return;
+        }
+
+        statusEl.style.color = '#38bdf8';
+        statusEl.innerText = 'Conectando ao Gemini 3.5 e validando chave...';
+
+        try {
+            const model = await discoverBestGeminiModel(apiToken);
+            activeGeminiModel = model;
+            localStorage.setItem('alpr_gemini_model', model);
+            updateEngineBadge();
+            statusEl.style.color = '#4ade80';
+            statusEl.innerText = `Conectado com sucesso! Modelo ativo: ${model}`;
+        } catch (err) {
+            statusEl.style.color = '#f87171';
+            statusEl.innerText = 'Erro na chave: ' + err.message;
+        }
+    }
+
+    function updateEngineBadge() {
+        const badge = document.getElementById('engine-badge');
+        if (apiToken) {
+            badge.innerText = activeGeminiModel || 'gemini-3.5-flash';
+            badge.style.color = '#4ade80';
+            badge.style.borderColor = 'rgba(74, 222, 128, 0.5)';
+        } else {
+            badge.innerText = 'Motor Local OCR';
+            badge.style.color = '#38bdf8';
+            badge.style.borderColor = 'rgba(56, 189, 248, 0.5)';
+        }
+    }
+
+    function updateZoom(val) {
+        zoomLevel = parseFloat(val);
+        document.getElementById('zoom-label').innerText = zoomLevel.toFixed(1) + 'x';
+        document.getElementById('video').style.transform = `scale(${zoomLevel})`;
+    }
+
+    function renderTextareaFromMap() {
+        const lines = [];
+        platesMap.forEach((val, key) => {
+            lines.push(val.note ? `${key};${val.note}` : key);
+        });
+        document.getElementById('plates-textarea').value = lines.join('\n');
+    }
+
+    function switchTab(ev, tabName) {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+        ev.target.classList.add('active');
+        document.getElementById('tab-' + tabName).classList.add('active');
+    }
+
+    function normalizePlate(raw) {
+        return String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    }
+
+    function isValidBrazilianPlate(clean) {
+        return /^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(clean);
+    }
+
+    function getPlateFormatLabel(plate) {
+        return /^[A-Z]{3}[0-9][A-Z][0-9]{2}$/.test(plate) ? 'Mercosul' : 'Padrão Cinza';
+    }
+
+    function getEquivalentPlate(plate) {
+        if (!isValidBrazilianPlate(plate)) return plate;
+        const numToLetter = { '0':'A', '1':'B', '2':'C', '3':'D', '4':'E', '5':'F', '6':'G', '7':'H', '8':'I', '9':'J' };
+        const letterToNum = { 'A':'0', 'B':'1', 'C':'2', 'D':'3', 'E':'4', 'F':'5', 'G':'6', 'H':'7', 'I':'8', 'J':'9' };
+        const chars = plate.split('');
+        const fifth = chars[4];
+        if (numToLetter[fifth]) {
+            chars[4] = numToLetter[fifth];
+            return chars.join('');
+        } else if (letterToNum[fifth]) {
+            chars[4] = letterToNum[fifth];
+            return chars.join('');
+        }
+        return plate;
+    }
+
+    function parseLinesToEntries(text) {
+        const lines = text.split(/[\r\n]+/);
+        const results = [];
+        lines.forEach(line => {
+            const trimmed = line.trim();
+            if (!trimmed) return;
+            const parts = trimmed.split(/[;|\t]+/);
+            if (parts.length > 1) {
+                const candidate = normalizePlate(parts[0]);
+                if (isValidBrazilianPlate(candidate)) {
+                    results.push({ plate: candidate, note: parts.slice(1).join(' ').trim() });
+                    return;
+                }
+            }
+            const tokens = trimmed.split(/[,\s]+/);
+            tokens.forEach(tok => {
+                const clean = normalizePlate(tok);
+                if (isValidBrazilianPlate(clean)) {
+                    results.push({ plate: clean, note: '' });
+                }
+            });
+        });
+        return results;
+    }
+
+    function parseExcelRowsToEntries(rows) {
+        const results = [];
+        rows.forEach(row => {
+            if (!Array.isArray(row) || row.length === 0) return;
+            let foundPlate = null;
+            const extraNotes = [];
+
+            row.forEach(cell => {
+                const cellStr = String(cell ?? '').trim();
+                if (!cellStr) return;
+
+                const cleanCell = normalizePlate(cellStr);
+                if (!foundPlate && isValidBrazilianPlate(cleanCell)) {
+                    foundPlate = cleanCell;
+                } else {
+                    const tokens = cellStr.split(/[\s,;|/-]+/);
+                    let matchedInTokens = false;
+                    tokens.forEach(tok => {
+                        const cleanTok = normalizePlate(tok);
+                        if (!foundPlate && isValidBrazilianPlate(cleanTok)) {
+                            foundPlate = cleanTok;
+                            matchedInTokens = true;
+                        }
+                    });
+                    if (!matchedInTokens) {
+                        extraNotes.push(cellStr);
+                    }
+                }
+            });
+
+            if (foundPlate) {
+                results.push({
+                    plate: foundPlate,
+                    note: extraNotes.join(' | ')
+                });
+            }
+        });
+        return results;
+    }
+
+    function saveManualPlates() {
+        const text = document.getElementById('plates-textarea').value;
+        const parsed = parseLinesToEntries(text);
+        platesMap.clear();
+        parsed.forEach(item => {
+            platesMap.set(item.plate, { note: item.note });
+        });
+        localStorage.setItem('alpr_plates_db_v2', JSON.stringify([...platesMap.entries()]));
+        updateBadge();
+        alert(`Base atualizada! ${platesMap.size} placas salvas.`);
+    }
+
+    function importFile(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const fileName = file.name.toLowerCase();
+        const isExcel = fileName.endsWith('.xlsx') || fileName.endsWith('.xls') || fileName.endsWith('.ods');
+
+        if (isExcel) {
+            if (typeof XLSX === 'undefined') {
+                alert("Biblioteca Excel ainda carregando. Verifique sua conexão e tente novamente.");
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    let added = 0;
+
+                    workbook.SheetNames.forEach(sheetName => {
+                        const worksheet = workbook.Sheets[sheetName];
+                        const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+                        const parsed = parseExcelRowsToEntries(rows);
+                        parsed.forEach(item => {
+                            if (!platesMap.has(item.plate)) added++;
+                            platesMap.set(item.plate, { note: item.note });
+                        });
+                    });
+
+                    localStorage.setItem('alpr_plates_db_v2', JSON.stringify([...platesMap.entries()]));
+                    renderTextareaFromMap();
+                    updateBadge();
+                    alert(`Planilha Excel importada com sucesso! ${added} novas placas adicionadas. Total na base: ${platesMap.size}.`);
+                } catch (err) {
+                    alert("Erro ao ler planilha Excel: " + err.message);
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        } else {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const parsed = parseLinesToEntries(e.target.result);
+                let added = 0;
+                parsed.forEach(item => {
+                    if (!platesMap.has(item.plate)) added++;
+                    platesMap.set(item.plate, { note: item.note });
+                });
+                localStorage.setItem('alpr_plates_db_v2', JSON.stringify([...platesMap.entries()]));
+                renderTextareaFromMap();
+                updateBadge();
+                alert(`${added} novas placas importadas! Total na base: ${platesMap.size}.`);
+            };
+            reader.readAsText(file);
+        }
+    }
+
+    function updateBadge() {
+        document.getElementById('db-count').innerText = `${platesMap.size} placas na base`;
+    }
+
+    async function initOcrWorker() {
+        if (worker) return worker;
+        const debug = document.getElementById('debug-text');
+        debug.innerText = "Inicializando motor OCR local...";
+        worker = await Tesseract.createWorker('eng', 1, {
+            logger: m => {
+                if (m.status && m.status !== 'recognizing text') {
+                    const pct = m.progress ? Math.round(m.progress * 100) + '%' : '';
+                    debug.innerText = `OCR: ${m.status} ${pct}`;
+                }
+            }
+        });
+        await worker.setParameters({
+            tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+        });
+        return worker;
+    }
+
+    async function populateCameraList() {
+        try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const videoDevices = devices.filter(d => d.kind === 'videoinput');
+            const select = document.getElementById('camera-select');
+            if (videoDevices.length > 1) {
+                select.innerHTML = videoDevices.map((d, idx) =>
+                    `<option value="${d.deviceId}">${d.label || 'Câmera ' + (idx + 1)}</option>`
+                ).join('');
+                const backCam = videoDevices.find(d => /back|rear|traseira|environment/i.test(d.label));
+                if (backCam) select.value = backCam.deviceId;
+                select.style.display = 'block';
+            }
+        } catch (e) {}
+    }
+
+    async function getCameraStream(deviceId = null) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error("API de câmera indisponível neste navegador.");
+        }
+
+        const constraintsList = deviceId
+            ? [{ video: { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }]
+            : [
+                { video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false },
+                { video: { facingMode: "environment" }, audio: false },
+                { video: true, audio: false }
+              ];
+
+        let lastError = null;
+        for (const constraints of constraintsList) {
+            try {
+                return await navigator.mediaDevices.getUserMedia(constraints);
+            } catch (err) {
+                lastError = err;
+            }
+        }
+        throw lastError;
+    }
+
+    async function switchSelectedCamera() {
+        if (!isScanning) return;
+        const deviceId = document.getElementById('camera-select').value;
+        if (stream) stream.getTracks().forEach(t => t.stop());
+        stream = await getCameraStream(deviceId);
+        const video = document.getElementById('video');
+        video.srcObject = stream;
+        await video.play();
+    }
+
+    async function toggleCamera() {
+        const btn = document.getElementById('btn-toggle');
+        const alertBox = document.getElementById('alert-box');
+        const pill = document.getElementById('live-indicator');
+
+        if (isScanning) {
+            isScanning = false;
+            if (stream) stream.getTracks().forEach(track => track.stop());
+            btn.innerText = "Iniciar Câmera e Detecção";
+            btn.className = "btn btn-primary";
+            pill.innerText = "Parado";
+            alertBox.className = "";
+            alertBox.innerText = "Câmera pausada.";
+            return;
+        }
+
+        try {
+            alertBox.innerText = "Abrindo câmera...";
+            stream = await getCameraStream();
+
+            const video = document.getElementById('video');
+            video.srcObject = stream;
+            await video.play();
+
+            await populateCameraList();
+            if (!apiToken) {
+                await initOcrWorker();
+            }
+
+            isScanning = true;
+            frameCounter = 0;
+            btn.innerText = "Parar Câmera";
+            btn.className = "btn btn-danger";
+            pill.innerText = "Analisando...";
+            alertBox.innerText = "Detectando veículos e placas automaticamente...";
+
+            scanLoop();
+        } catch (err) {
+            pill.innerText = "Erro";
+            alertBox.innerText = "Erro: " + (err.message || err);
+        }
+    }
+
+    async function callGeminiModel(modelName, base64Image, prompt) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiToken)}`;
+
+        return await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                contents: [{
+                    parts: [
+                        { text: prompt },
+                        {
+                            inline_data: {
+                                mime_type: 'image/jpeg',
+                                data: base64Image
+                            }
+                        }
+                    ]
+                }],
+                generationConfig: {
+                    temperature: 0.1,
+                    responseMimeType: 'application/json'
+                }
+            })
+        });
+    }
+
+    async function recognizeWithGeminiAPI(canvas) {
+        const base64Image = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+
+        const prompt = `Analise esta imagem e detecte TODOS os veículos (carro, moto, caminhão, ônibus, utilitário) e suas respectivas placas brasileiras (padrão antigo AAA0000 ou Mercosul AAA0A00).
+Mesmo que a placa esteja ilegível ou distante, inclua o veículo detectado com placa "".
+Retorne APENAS um JSON válido neste formato exato:
+{"veiculos": [{"tipo": "Carro", "modelo_cor": "Sedan Prata", "placa": "ABC1234", "confianca": 96}]}
+Se não houver nenhum veículo nem placa na imagem, retorne: {"veiculos": []}.`;
+
+        let modelToUse = activeGeminiModel || 'gemini-3.5-flash';
+        let response = await callGeminiModel(modelToUse, base64Image, prompt);
+
+        if (response.status === 404) {
+            modelToUse = await discoverBestGeminiModel(apiToken);
+            activeGeminiModel = modelToUse;
+            localStorage.setItem('alpr_gemini_model', modelToUse);
+            updateEngineBadge();
+            response = await callGeminiModel(modelToUse, base64Image, prompt);
+        }
+
+        if (!response.ok) {
+            const errBody = await response.text();
+            throw new Error(`Gemini HTTP ${response.status}: ${errBody.substring(0, 100)}`);
+        }
+
+        const json = await response.json();
+        const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || '{"veiculos":[]}';
+        const cleanedJsonText = rawText.replace(/```json|```/g, '').trim();
+        const parsed = JSON.parse(cleanedJsonText);
+
+        return (parsed.veiculos || []).map(item => {
+            const cleanPlate = normalizePlate(item.placa);
+            return {
+                plate: isValidBrazilianPlate(cleanPlate) ? cleanPlate : '',
+                score: Math.round(Number(item.confianca) || 90),
+                vehicleType: String(item.tipo || 'Veículo').trim(),
+                vehicleDesc: String(item.modelo_cor || '').trim()
+            };
+        });
+    }
+
+    function extractStrictBrazilianPlates(ocrData) {
+        const found = new Map();
+        const blocks = [];
+
+        if (ocrData.words && ocrData.words.length > 0) {
+            for (let i = 0; i < ocrData.words.length; i++) {
+                const w = ocrData.words[i];
+                if (w.confidence >= 68) {
+                    blocks.push({ text: w.text, conf: Math.round(w.confidence) });
+                }
+                if (i < ocrData.words.length - 1) {
+                    const nextW = ocrData.words[i + 1];
+                    if (w.confidence >= 65 && nextW.confidence >= 65) {
+                        blocks.push({
+                            text: w.text + nextW.text,
+                            conf: Math.round((w.confidence + nextW.confidence) / 2)
+                        });
+                    }
+                }
+            }
+        }
+
+        blocks.forEach(item => {
+            const clean = item.text.toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (clean.length < 7 || clean.length > 8) return;
+
+            for (let i = 0; i <= clean.length - 7; i++) {
+                const candidate = clean.substring(i, i + 7);
+                const chars = candidate.split('');
+                for (let p of [3, 5, 6]) {
+                    if (chars[p] === 'O' || chars[p] === 'Q') chars[p] = '0';
+                    if (chars[p] === 'I' || chars[p] === 'L') chars[p] = '1';
+                }
+                const fixed = chars.join('');
+                if (isValidBrazilianPlate(fixed)) {
+                    found.set(fixed, {
+                        plate: fixed,
+                        score: item.conf,
+                        vehicleType: 'Veículo',
+                        vehicleDesc: ''
+                    });
+                }
+            }
+        });
+
+        return [...found.values()];
+    }
+
+    async function processCanvasImage(canvas) {
+        let detectedItems = [];
+
+        if (apiToken) {
+            detectedItems = await recognizeWithGeminiAPI(canvas);
+            const platesCount = detectedItems.filter(i => i.plate).length;
+            document.getElementById('debug-text').innerText =
+                `Quadro #${frameCounter} | ${activeGeminiModel}: ${detectedItems.length} veículo(s), ${platesCount} placa(s)`;
+        } else {
+            const w = await initOcrWorker();
+            const { data } = await w.recognize(canvas);
+            detectedItems = extractStrictBrazilianPlates(data);
+            const rawWords = (data.words || [])
+                .filter(word => word.confidence >= 65)
+                .map(word => word.text)
+                .join(' ')
+                .substring(0, 40);
+            document.getElementById('debug-text').innerText =
+                `Quadro #${frameCounter} | OCR Local: "${rawWords || 'aguardando veículo'}"`;
+        }
+
+        if (detectedItems.length > 0) {
+            handleDetectedItems(detectedItems);
+        }
+    }
+
+    async function scanLoop() {
+        if (!isScanning) return;
+
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        if (video.readyState >= 2 && video.videoWidth > 0) {
+            frameCounter++;
+            const vw = video.videoWidth;
+            const vh = video.videoHeight;
+
+            const cropW = vw / zoomLevel;
+            const cropH = vh / zoomLevel;
+            const cropX = (vw - cropW) / 2;
+            const cropY = (vh - cropH) / 2;
+
+            const scale = Math.min(1, 1280 / cropW);
+            canvas.width = Math.round(cropW * scale);
+            canvas.height = Math.round(cropH * scale);
+
+            if (!apiToken) {
+                ctx.filter = 'grayscale(100%) contrast(115%)';
+            }
+            ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, canvas.width, canvas.height);
+            ctx.filter = 'none';
+
+            try {
+                await processCanvasImage(canvas);
+            } catch (e) {
+                document.getElementById('debug-text').innerText = "Erro leitura: " + e.message;
+            }
+        }
+
+        if (isScanning) {
+            setTimeout(scanLoop, apiToken ? 1500 : 250);
+        }
+    }
+
+    async function testWithPhoto(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const alertBox = document.getElementById('alert-box');
+        alertBox.className = "";
+        alertBox.innerText = "Analisando foto selecionada...";
+
+        const img = new Image();
+        img.onload = async () => {
+            const canvas = document.getElementById('canvas');
+            const ctx = canvas.getContext('2d');
+            const scale = Math.min(1, 1600 / img.width);
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            if (!apiToken) {
+                ctx.filter = 'grayscale(100%) contrast(115%)';
+            }
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            ctx.filter = 'none';
+
+            frameCounter++;
+            try {
+                await processCanvasImage(canvas);
+            } catch (e) {
+                alertBox.innerText = "Falha na análise: " + e.message;
+                document.getElementById('debug-text').innerText = "Erro leitura: " + e.message;
+            }
+        };
+        img.src = URL.createObjectURL(file);
+    }
+
+    function handleDetectedItems(items) {
+        const alertBox = document.getElementById('alert-box');
+        const now = Date.now();
+        let anyMatched = false;
+
+        for (const item of items) {
+            const plate = item.plate;
+            const vehicleLabel = [item.vehicleType, item.vehicleDesc].filter(Boolean).join(' • ') || 'Veículo Detectado';
+            const feedKey = plate || `VEH_${vehicleLabel}`;
+
+            let matchedEntry = null;
+            let matchedBasePlate = null;
+            let equivalent = '';
+
+            if (plate) {
+                equivalent = getEquivalentPlate(plate);
+                if (platesMap.has(plate)) {
+                    matchedEntry = platesMap.get(plate);
+                    matchedBasePlate = plate;
+                } else if (platesMap.has(equivalent)) {
+                    matchedEntry = platesMap.get(equivalent);
+                    matchedBasePlate = equivalent;
+                }
+            }
+
+            const isAlert = Boolean(matchedEntry);
+
+            if (!lastFeedTime[feedKey] || (now - lastFeedTime[feedKey]) > 4000) {
+                lastFeedTime[feedKey] = now;
+                addToDetectedFeed({
+                    plate,
+                    vehicleLabel,
+                    equivalent: matchedBasePlate && matchedBasePlate !== plate ? matchedBasePlate : equivalent,
+                    score: item.score,
+                    isAlert,
+                    note: matchedEntry ? matchedEntry.note : ''
+                });
+            }
+
+            if (isAlert) {
+                anyMatched = true;
+                const isConverted = matchedBasePlate !== plate;
+                const convInfo = isConverted ? `<div style="font-size:0.85rem; margin-top:4px;">(Equivalente na base: ${matchedBasePlate})</div>` : '';
+                const noteInfo = matchedEntry.note ? `<div style="font-size:0.95rem; color:#fde047; margin-top:4px;">Obs: ${matchedEntry.note}</div>` : '';
+
+                alertBox.className = "match";
+                alertBox.innerHTML = `ALERTA! PLACA ENCONTRADA:<br><span style="font-size:1.6rem;">${plate}</span><div style="font-size:0.85rem;">${vehicleLabel}</div>${convInfo}${noteInfo}`;
+
+                if (!lastAlertTime[plate] || (now - lastAlertTime[plate]) > 10000) {
+                    lastAlertTime[plate] = now;
+                    triggerAlarm();
+                    addHistory(plate, vehicleLabel, isConverted ? matchedBasePlate : null, matchedEntry.note);
+                }
+            }
+        }
+
+        if (!anyMatched) {
+            const summaryList = items.map(i => {
+                const desc = [i.vehicleType, i.vehicleDesc].filter(Boolean).join(' ');
+                return i.plate ? `${i.plate} (${desc || 'Veículo'})` : `${desc || 'Veículo'} (sem placa legível)`;
+            }).join(' | ');
+
+            alertBox.className = "read";
+            alertBox.innerText = `Detectado: ${summaryList}`;
+        }
+    }
+
+    function addToDetectedFeed(entry) {
+        const timeStr = new Date().toLocaleTimeString('pt-BR');
+        allDetectedLogs.unshift({ ...entry, time: timeStr });
+        if (allDetectedLogs.length > 50) allDetectedLogs.pop();
+
+        document.getElementById('all-detected-count').innerText = allDetectedLogs.length;
+        const feedEl = document.getElementById('detected-feed');
+
+        feedEl.innerHTML = allDetectedLogs.map(item => `
+            <div class="plate-card ${item.isAlert ? 'is-alert' : ''}">
+                <div>
+                    <div class="plate-num">${item.plate || 'SEM PLACA LEGÍVEL'} <span style="font-size:0.75rem; font-weight:normal; color:var(--muted);">(${item.plate ? getPlateFormatLabel(item.plate) + ' • ' : ''}${item.score}%)</span></div>
+                    <div class="vehicle-desc">${item.vehicleLabel}</div>
+                    <div class="plate-meta">${item.plate ? `Equivalente: ${item.equivalent} • ` : ''}${item.time}</div>
+                    ${item.note ? `<div class="plate-note">Obs: ${item.note}</div>` : ''}
+                </div>
+                <div>
+                    ${item.isAlert ? '<span class="tag-alert">NA BASE</span>' : '<span class="tag-ok">DETECTADO</span>'}
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function clearDetectedFeed() {
+        allDetectedLogs = [];
+        lastFeedTime = {};
+        document.getElementById('all-detected-count').innerText = "0";
+        document.getElementById('detected-feed').innerHTML =
+            '<p style="color: var(--muted); font-size: 0.85rem;">Nenhum veículo ou placa detectada ainda. Aponte a câmera para a rua/pátio ou teste com uma foto.</p>';
+    }
+
+    function triggerAlarm() {
+        if (navigator.vibrate) navigator.vibrate([300, 100, 300, 100, 400]);
+        try {
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = audioCtx.createOscillator();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+            osc.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.35);
+        } catch (e) {}
+    }
+
+    function addHistory(plate, vehicleLabel, basePlate, note) {
+        const timeStr = new Date().toLocaleTimeString('pt-BR');
+        historyLogs.unshift({ plate, vehicleLabel, basePlate, note, time: timeStr });
+        document.getElementById('alert-count').innerText = historyLogs.length;
+
+        const listEl = document.getElementById('history-list');
+        listEl.innerHTML = historyLogs.map(item => `
+            <div class="plate-card is-alert">
+                <div>
+                    <div class="plate-num">${item.plate}</div>
+                    <div class="vehicle-desc">${item.vehicleLabel}</div>
+                    <div class="plate-meta">${item.basePlate ? `Equivalente na base: ${item.basePlate}` : 'Consta nos arquivos'}</div>
+                    ${item.note ? `<div class="plate-note">${item.note}</div>` : ''}
+                </div>
+                <div class="plate-meta">${item.time}</div>
+            </div>
+        `).join('');
+    }
+
+    function clearHistory() {
+        historyLogs = [];
+        document.getElementById('alert-count').innerText = "0";
+        document.getElementById('history-list').innerHTML = '<p style="color: var(--muted); font-size: 0.9rem;">Nenhum alerta disparado ainda.</p>';
+    }
+</script>
+</body>
+</html>
